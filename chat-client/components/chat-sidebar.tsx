@@ -143,7 +143,7 @@ export function ChatSidebar() {
                             <Image src="/scira.png" alt="Scira Logo" width={24} height={24} className="absolute transform scale-75" unoptimized quality={100} />
                         </div>
                         {!isCollapsed && (
-                            <div className="font-semibold text-lg text-foreground/90">MCP</div>
+                            <div className="font-semibold text-lg text-foreground/90">Shop</div>
                         )}
                     </div>
                 </div>
@@ -243,65 +243,12 @@ export function ChatSidebar() {
                     </div>
                 </div> */}
                 
-                <SidebarGroup className="flex-shrink-0">
-                    <SidebarGroupLabel className={cn(
-                        "px-4 pt-0 text-xs font-medium text-muted-foreground/80 uppercase tracking-wider",
-                        isCollapsed ? "sr-only" : ""
-                    )}>
-                        MCP Servers
-                    </SidebarGroupLabel>
-                    <SidebarGroupContent>
-                        <SidebarMenu>
-                            <SidebarMenuItem>
-                                <SidebarMenuButton 
-                                    onClick={() => setMcpSettingsOpen(true)}
-                                    className={cn(
-                                        "w-full flex items-center gap-2 transition-all",
-                                        "hover:bg-secondary/50 active:bg-secondary/70"
-                                    )}
-                                    tooltip={isCollapsed ? "MCP Servers" : undefined}
-                                >
-                                    <ServerIcon className={cn(
-                                        "h-4 w-4 flex-shrink-0",
-                                        activeServersCount > 0 ? "text-primary" : "text-muted-foreground"
-                                    )} />
-                                    {!isCollapsed && (
-                                        <span className="flex-grow text-sm text-foreground/80">MCP Servers</span>
-                                    )}
-                                    {activeServersCount > 0 && !isCollapsed ? (
-                                        <Badge 
-                                            variant="secondary" 
-                                            className="ml-auto text-[10px] px-1.5 py-0 h-5 bg-secondary/80"
-                                        >
-                                            {activeServersCount}
-                                        </Badge>
-                                    ) : activeServersCount > 0 && isCollapsed ? (
-                                        <SidebarMenuBadge className="bg-secondary/80 text-secondary-foreground">
-                                            {activeServersCount}
-                                        </SidebarMenuBadge>
-                                    ) : null}
-                                </SidebarMenuButton>
-                            </SidebarMenuItem>
-                        </SidebarMenu>
-                    </SidebarGroupContent>
-                </SidebarGroup>
+                {/* MCP Servers section hidden — auto-configured */}
             </SidebarContent>
             
             <SidebarFooter className="p-4 border-t border-border/40 mt-auto">
                 <div className="flex flex-col gap-4 items-center">
-                    {!isCollapsed && (
-                        <p className="text-xs text-muted-foreground">
-                        Built with{" "}
-                        <a
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            href="https://git.new/s-mcp"
-                            className="text-primary hover:text-primary/80"
-                        >
-                            Scira Chat
-                        </a>
-                        </p>
-                    )}
+                    {/* footer branding removed */}
                 </div>
                 <div className={`flex flex-col ${isCollapsed ? "items-center" : ""} gap-3`}>
                     <motion.div
@@ -394,13 +341,7 @@ export function ChatSidebar() {
                             </DropdownMenuGroup>
                             <DropdownMenuSeparator />
                             <DropdownMenuGroup>
-                                <DropdownMenuItem onSelect={(e) => {
-                                    e.preventDefault();
-                                    setMcpSettingsOpen(true);
-                                }}>
-                                    <Settings className="mr-2 h-4 w-4 hover:text-sidebar-accent" />
-                                    MCP Settings
-                                </DropdownMenuItem>
+                                {/* MCP Settings removed — auto-configured */}
                                 {/* <DropdownMenuItem onSelect={(e) => {
                                     e.preventDefault();
                                     setApiKeySettingsOpen(true);
@@ -408,13 +349,7 @@ export function ChatSidebar() {
                                     <Key className="mr-2 h-4 w-4 hover:text-sidebar-accent" />
                                     API Keys
                                 </DropdownMenuItem> */}
-                                <DropdownMenuItem onSelect={(e) => {
-                                    e.preventDefault();
-                                    window.open("https://github.com/idosal/scira-mcp-ui-chat", "_blank");
-                                }}>
-                                    <Github className="mr-2 h-4 w-4 hover:text-sidebar-accent" />
-                                    GitHub
-                                </DropdownMenuItem>
+                                {/* GitHub link removed */}
                                 <DropdownMenuItem onSelect={(e) => e.preventDefault()}>
                                     <div className="flex items-center justify-between w-full">
                                         <div className="flex items-center">

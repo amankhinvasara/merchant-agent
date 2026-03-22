@@ -1,5 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
-import pool from '../config/database';
+import db from '../config/database';
 
 export interface VaultTokenData {
   payment_method: any;
@@ -34,21 +34,20 @@ export class VaultTokenService {
     const created = new Date().toISOString();
 
     // Store in database
-    await pool.query(
+    db.prepare(
       `INSERT INTO vault_tokens
        (id, created, payment_method, allowance, billing_address, risk_signals, metadata, idempotency_key, request_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-      [
-        vaultTokenId,
-        created,
-        JSON.stringify(data.payment_method),
-        JSON.stringify(data.allowance),
-        data.billing_address ? JSON.stringify(data.billing_address) : null,
-        JSON.stringify(data.risk_signals),
-        JSON.stringify(data.metadata),
-        data.idempotency_key,
-        data.request_id,
-      ]
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      vaultTokenId,
+      created,
+      JSON.stringify(data.payment_method),
+      JSON.stringify(data.allowance),
+      data.billing_address ? JSON.stringify(data.billing_address) : null,
+      JSON.stringify(data.risk_signals),
+      JSON.stringify(data.metadata),
+      data.idempotency_key,
+      data.request_id,
     );
 
     // Build response metadata

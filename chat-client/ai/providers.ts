@@ -43,12 +43,19 @@ const anthropicClient = createAnthropic({
   apiKey: getApiKey('ANTHROPIC_API_KEY'),
 });
 
+// OpenRouter — uses the same OpenAI-compatible SDK
+const openrouterClient = createOpenAI({
+  baseURL: 'https://openrouter.ai/api/v1',
+  apiKey: getApiKey('OPENROUTER_API_KEY'),
+});
+
 
 // const xaiClient = createXai({
 //   apiKey: getApiKey('XAI_API_KEY'),
 // });
 
 const languageModels = {
+  "gemini-flash": openrouterClient("google/gemini-2.5-flash"),
   "gpt-5": openaiClient("gpt-5-2025-08-07"),
   "claude-4-sonnet": anthropicClient('claude-sonnet-4-20250514'),
   // "qwen-qwq": wrapLanguageModel(
@@ -61,6 +68,13 @@ const languageModels = {
 };
 
 export const modelDetails: Record<keyof typeof languageModels, ModelInfo> = {
+  "gemini-flash": {
+    provider: "OpenRouter",
+    name: "Gemini 2.5 Flash",
+    description: "Fast, capable model via OpenRouter with excellent tool use.",
+    apiVersion: "google/gemini-2.5-flash",
+    capabilities: ["Reasoning", "Efficient", "Agentic", "Tool Use"]
+  },
   "gpt-5": {
     provider: "OpenAI",
     name: "GPT-5",
@@ -109,4 +123,4 @@ export type modelID = keyof typeof languageModels;
 
 export const MODELS = Object.keys(languageModels);
 
-export const defaultModel: modelID = "gpt-5";
+export const defaultModel: modelID = "gemini-flash";

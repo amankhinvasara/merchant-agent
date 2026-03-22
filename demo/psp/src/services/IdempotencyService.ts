@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import pool from '../config/database';
+import db from '../config/database';
 
 export interface IdempotencyRecord {
   idempotency_key: string;
@@ -41,16 +41,13 @@ export class IdempotencyService {
   ): Promise<{ status: number; body: any } | null> {
     const requestHash = this.generateRequestHash(requestBody);
 
-    const result = await pool.query(
-      'SELECT request_hash, response_status, response_body FROM idempotency_store WHERE idempotency_key = $1',
-      [idempotencyKey]
-    );
+    const stored = db.prepare(
+      'SELECT request_hash, response_status, response_body FROM idempotency_store WHERE idempotency_key = ?'
+    ).get(idempotencyKey) as any;
 
-    if (result.rows.length === 0) {
+    if (!stored) {
       return null; // New request
     }
-
-    const stored = result.rows[0];
 
     // Check if request parameters match
     if (stored.request_hash !== requestHash) {
@@ -68,7 +65,7 @@ export class IdempotencyService {
     // Return cached response
     return {
       status: stored.response_status,
-      body: stored.response_body,
+      body: JSON.parse(stored.response_body),
     };
   }
 
@@ -83,11 +80,9 @@ export class IdempotencyService {
   ): Promise<void> {
     const requestHash = this.generateRequestHash(requestBody);
 
-    await pool.query(
-      `INSERT INTO idempotency_store (idempotency_key, request_hash, response_status, response_body)
-       VALUES ($1, $2, $3, $4)
-       ON CONFLICT (idempotency_key) DO NOTHING`,
-      [idempotencyKey, requestHash, responseStatus, responseBody]
-    );
+    db.prepare(
+      `INSERT OR IGNORE INTO idempotency_store (idempotency_key, request_hash, response_status, response_body)
+       VALUES (?, ?, ?, ?)`
+    ).run(idempotencyKey, requestHash, responseStatus, JSON.stringify(responseBody));
   }
 }

@@ -11,14 +11,14 @@ interface SuggestedPromptsProps {
 function PureSuggestedPrompts({ sendMessage }: SuggestedPromptsProps) {
   const suggestedActions = [
     {
-      title: "What are the advantages",
-      label: "of using Next.js?",
-      action: "What are the advantages of using Next.js?",
+      title: "Show me products",
+      label: "available for negotiation",
+      action: "What products do you have available? Show me what I can negotiate on.",
     },
     {
-      title: "What is the weather",
-      label: "in San Francisco?",
-      action: "What is the weather in San Francisco?",
+      title: "I want a laptop",
+      label: "for under $1,000",
+      action: "I'm looking for a laptop but my budget is under $1,000. Can you negotiate a deal for me?",
     },
   ];
 

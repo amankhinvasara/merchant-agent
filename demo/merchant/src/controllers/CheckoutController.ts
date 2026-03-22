@@ -225,7 +225,7 @@ export class CheckoutController {
       // Determine update type for logging
       let updateType = 'items';
       if (request.buyer) updateType = 'buyer';
-      if (request.fulfillment_address || request.fulfillment_method) updateType = 'shipping';
+      if (request.fulfillment_address || request.fulfillment_option_id) updateType = 'shipping';
 
       Logger.sessionUpdated(session, updateType);
 
@@ -369,7 +369,7 @@ export class CheckoutController {
 
       const session = await this.sessionManager.completeSession(sessionId, request);
 
-      Logger.sessionCompleted(session, session.order_id);
+      Logger.sessionCompleted(session, session.order?.id);
 
       // Echo required headers
       const responseHeaders: Record<string, string> = {

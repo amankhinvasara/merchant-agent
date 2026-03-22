@@ -2,6 +2,8 @@
  * Product catalog and inventory models
  */
 
+import type Database from 'better-sqlite3';
+
 export interface Product {
   // Core fields (for checkout logic)
   id: string;
@@ -30,45 +32,41 @@ export interface Product {
   shipping_info?: string;
 }
 
-export class ProductCatalog {
-  private pool: any;
+function rowToProduct(row: any): Product {
+  return {
+    id: row.id,
+    name: row.name,
+    description: row.description,
+    base_price: row.base_price,
+    available_quantity: row.available_quantity,
+    requires_shipping: !!row.requires_shipping,
+    category: row.category,
+    brand: row.brand,
+    weight: row.weight,
+    image_url: row.image_url,
+    additional_images: row.additional_images ? JSON.parse(row.additional_images) : undefined,
+    condition: row.condition,
+    material: row.material,
+    gtin: row.gtin,
+    mpn: row.mpn,
+    review_count: row.review_count,
+    review_rating: row.review_rating,
+    shipping_info: row.shipping_info,
+  };
+}
 
-  constructor(pool: any) {
-    this.pool = pool;
+export class ProductCatalog {
+  private db: Database.Database;
+
+  constructor(db: any) {
+    this.db = db;
   }
 
   async getProduct(id: string): Promise<Product | null> {
     try {
-      const result = await this.pool.query(
-        'SELECT * FROM products WHERE id = $1',
-        [id]
-      );
-
-      if (result.rows.length === 0) {
-        return null;
-      }
-
-      const row = result.rows[0];
-      return {
-        id: row.id,
-        name: row.name,
-        description: row.description,
-        base_price: row.base_price,
-        available_quantity: row.available_quantity,
-        requires_shipping: row.requires_shipping,
-        category: row.category,
-        brand: row.brand,
-        weight: row.weight,
-        image_url: row.image_url,
-        additional_images: row.additional_images ? JSON.parse(row.additional_images) : undefined,
-        condition: row.condition,
-        material: row.material,
-        gtin: row.gtin,
-        mpn: row.mpn,
-        review_count: row.review_count,
-        review_rating: row.review_rating,
-        shipping_info: row.shipping_info,
-      };
+      const row = this.db.prepare('SELECT * FROM products WHERE id = ?').get(id) as any;
+      if (!row) return null;
+      return rowToProduct(row);
     } catch (error) {
       console.error('Error fetching product:', error);
       return null;
@@ -77,27 +75,8 @@ export class ProductCatalog {
 
   async getAllProducts(): Promise<Product[]> {
     try {
-      const result = await this.pool.query('SELECT * FROM products');
-      return result.rows.map((row: any) => ({
-        id: row.id,
-        name: row.name,
-        description: row.description,
-        base_price: row.base_price,
-        available_quantity: row.available_quantity,
-        requires_shipping: row.requires_shipping,
-        category: row.category,
-        brand: row.brand,
-        weight: row.weight,
-        image_url: row.image_url,
-        additional_images: row.additional_images ? JSON.parse(row.additional_images) : undefined,
-        condition: row.condition,
-        material: row.material,
-        gtin: row.gtin,
-        mpn: row.mpn,
-        review_count: row.review_count,
-        review_rating: row.review_rating,
-        shipping_info: row.shipping_info,
-      }));
+      const rows = this.db.prepare('SELECT * FROM products').all() as any[];
+      return rows.map(rowToProduct);
     } catch (error) {
       console.error('Error fetching products:', error);
       return [];

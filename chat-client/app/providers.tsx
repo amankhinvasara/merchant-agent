@@ -29,8 +29,8 @@ export function Providers({ children }: { children: ReactNode }) {
     <QueryClientProvider client={queryClient}>
       <ThemeProvider
         attribute="class"
-        defaultTheme="ocean"
-        enableSystem={true}
+        defaultTheme="light"
+        enableSystem={false}
         disableTransitionOnChange
         themes={["light", "dark", "sunset", "black", "ocean"]}
       >

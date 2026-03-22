@@ -41,7 +41,7 @@ export class MerchantSessionService {
    */
   private buildHeaders(): HeadersInit {
     const timestamp = new Date().toISOString();
-    const headers: RequestHeaders = {
+    const headers: Record<string, string> = {
       'Authorization': `Bearer ${this.apiKey}`,
       'API-Version': this.apiVersion,
       'Accept-Language': 'en-US',
@@ -52,7 +52,7 @@ export class MerchantSessionService {
       'Timestamp': timestamp,
       'Signature': 'dGVzdF9zaWduYXR1cmVfMTIzNDU2', // Valid base64: "test_signature_123456"
     };
-    return headers as HeadersInit;
+    return headers;
   }
 
   /**

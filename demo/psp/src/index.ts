@@ -33,10 +33,10 @@ app.use((req, res) => {
 });
 
 // Start server
-const startServer = async () => {
+const startServer = () => {
   try {
     // Initialize database
-    await initDatabase();
+    initDatabase();
     console.log('Database initialized');
 
     app.listen(PORT, () => {

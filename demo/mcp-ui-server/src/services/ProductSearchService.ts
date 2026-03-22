@@ -1,5 +1,9 @@
-import { pipeline, Pipeline } from '@xenova/transformers';
+import { pipeline } from '@xenova/transformers';
 import { ProductFeedService } from './ProductFeedService.js';
+
+// Use a loose type — @xenova/transformers returns FeatureExtractionPipeline
+// which doesn't satisfy the Pipeline base type
+type EmbeddingModel = Awaited<ReturnType<typeof pipeline>>;
 
 interface Product {
   id: string;
@@ -25,7 +29,7 @@ interface ProductWithEmbedding {
 }
 
 export class ProductSearchService {
-  private embeddingModel: Pipeline | null = null;
+  private embeddingModel: EmbeddingModel | null = null;
   private productVectors: ProductWithEmbedding[] = [];
   private isInitialized = false;
   private productFeedService: ProductFeedService;

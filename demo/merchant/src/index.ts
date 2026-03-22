@@ -78,6 +78,10 @@ app.get('/product-feed/validate', async (_req, res) => {
   res.json(await feedGenerator.validateFeed());
 });
 
+// Negotiation routes (no auth for MVP demo)
+import { createNegotiationRoutes } from './routes/negotiations';
+app.use('/', createNegotiationRoutes());
+
 // Protected routes (require auth and API version)
 const protectedRoutes = createRoutes(checkoutController, productController);
 app.use('/', authenticateApiKey, validateApiVersion, protectedRoutes);
@@ -88,8 +92,14 @@ app.use(errorHandler);
 // Start server
 async function startServer() {
   try {
-    // Initialize database
-    await initializeDatabase();
+    // Initialize database (non-fatal — negotiation features work without it)
+    try {
+      await initializeDatabase();
+    } catch (dbError) {
+      console.warn('⚠️  Database initialization failed — checkout/product features will be unavailable');
+      console.warn('   Negotiation endpoints will still work (in-memory)');
+      console.warn(`   Error: ${dbError instanceof Error ? dbError.message : dbError}`);
+    }
 
     app.listen(PORT, () => {
       console.log(`\n🚀 Merchant Server`);

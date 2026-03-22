@@ -6,6 +6,7 @@ import { useState, useEffect, useMemo, useCallback } from "react";
 import { Textarea } from "./textarea";
 import { ProjectOverview } from "./project-overview";
 import { Messages } from "./messages";
+import { SuggestedPrompts } from "./suggested-prompts";
 import { toast } from "sonner";
 import { useRouter, useParams } from "next/navigation";
 import { getUserId } from "@/lib/user-id";
@@ -144,6 +145,14 @@ export default function Chat() {
       {messages.length === 0 ? (
         <div className="max-w-xl mx-auto w-full">
           <ProjectOverview />
+          <div className="mt-6">
+            <SuggestedPrompts sendMessage={(text) => {
+              append({ role: 'user', content: text });
+              if (!chatId && generatedChatId) {
+                router.push(`/chat/${generatedChatId}`);
+              }
+            }} />
+          </div>
           <form
             onSubmit={handleFormSubmit}
             className="mt-4 w-full mx-auto"

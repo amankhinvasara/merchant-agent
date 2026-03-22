@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { UIResourceRenderer, UIActionResult } from '@mcp-ui/client';
+import { NegotiationView, NegotiationLoading, NEGOTIATION_TOOLS } from './negotiation-view';
 import type { UseChatHelpers, Message as TMessage } from '@ai-sdk/react';
 import { nanoid } from 'nanoid';
 
@@ -287,6 +288,39 @@ export const ToolInvocation = memo(function ToolInvocation({
   // don't render anything - just wait silently until the message is complete
   if (htmlResourceContents.length > 0 && isLatestMessage && status !== 'ready') {
     return null;
+  }
+
+  // ── Negotiation tools: render rich UI instead of JSON ──
+  if (NEGOTIATION_TOOLS.has(toolName)) {
+    // Loading state
+    if (state === 'call') {
+      return <NegotiationLoading toolName={toolName} />;
+    }
+
+    // Extract text content from the result
+    let textContent = '';
+    try {
+      let container = result;
+      if (typeof result === 'string') {
+        container = JSON.parse(result);
+      }
+      if (container?.content) {
+        const textItem = container.content.find((c: any) => c.type === 'text');
+        textContent = textItem?.text || '';
+      } else if (typeof result === 'string') {
+        textContent = result;
+      }
+    } catch {
+      textContent = typeof result === 'string' ? result : JSON.stringify(result);
+    }
+
+    if (textContent) {
+      return (
+        <div className={cn('mb-2', isHidden ? 'opacity-40' : '')}>
+          <NegotiationView toolName={toolName} text={textContent} args={args} />
+        </div>
+      );
+    }
   }
 
   return (

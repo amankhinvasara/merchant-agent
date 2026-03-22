@@ -30,7 +30,7 @@ export const Textarea = ({
         className="resize-none bg-background/50 dark:bg-muted/50 ocean:bg-muted/50 backdrop-blur-sm w-full rounded-2xl pr-12 pt-4 pb-16 border-input focus-visible:ring-ring placeholder:text-muted-foreground"
         value={input}
         autoFocus
-        placeholder="Send a message..."
+        placeholder="Ask about products, negotiate prices..."
         onChange={handleInputChange}
         onKeyDown={(e) => {
           if (e.key === "Enter" && !e.shiftKey && !isLoading && input.trim()) {
@@ -39,10 +39,7 @@ export const Textarea = ({
           }
         }}
       />
-      <ModelPicker
-        setSelectedModel={setSelectedModel}
-        selectedModel={selectedModel}
-      />
+      {/* Model picker hidden — implementation detail */}
 
       <button
         type={isStreaming ? "button" : "submit"}

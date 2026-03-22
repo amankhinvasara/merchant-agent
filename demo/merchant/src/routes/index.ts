@@ -8,7 +8,6 @@ import { ProductController } from '../controllers/ProductController';
 import { createCheckoutRoutes } from './checkout';
 import { createProductRoutes } from './products';
 import { createPaymentRoutes } from './payment';
-
 export function createRoutes(
   checkoutController: CheckoutController,
   productController: ProductController
@@ -23,6 +22,8 @@ export function createRoutes(
 
   // Mount payment routes
   router.use('/', createPaymentRoutes());
+
+  // Note: Negotiation routes are mounted separately in index.ts (no auth for MVP)
 
   return router;
 }

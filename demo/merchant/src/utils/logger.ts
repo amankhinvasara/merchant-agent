@@ -2,13 +2,6 @@
  * Structured logging utility for cleaner, more standardized output
  */
 
-interface SessionInfo {
-  id: string;
-  status: string;
-  items?: number;
-  total?: number;
-}
-
 export class Logger {
   private static formatMoney(cents: number): string {
     return `$${(cents / 100).toFixed(2)}`;

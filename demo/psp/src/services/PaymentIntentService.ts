@@ -1,5 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
-import pool from '../config/database';
+import db from '../config/database';
 import {
   CreatePaymentIntentRequest,
   PaymentIntentResponse,
@@ -34,15 +34,14 @@ export class PaymentIntentService {
    * Validate vault token exists, is active, and not expired
    */
   private static async validateVaultToken(vaultTokenId: string): Promise<any> {
-    const result = await pool.query(
+    const row = db.prepare(
       `SELECT id, created, payment_method, allowance, billing_address,
               risk_signals, metadata, status
        FROM vault_tokens
-       WHERE id = $1`,
-      [vaultTokenId]
-    );
+       WHERE id = ?`
+    ).get(vaultTokenId) as any;
 
-    if (result.rows.length === 0) {
+    if (!row) {
       throw {
         status: 400,
         body: {
@@ -54,7 +53,15 @@ export class PaymentIntentService {
       };
     }
 
-    const token = result.rows[0];
+    // Parse JSON fields
+    const token = {
+      ...row,
+      payment_method: JSON.parse(row.payment_method),
+      allowance: JSON.parse(row.allowance),
+      billing_address: row.billing_address ? JSON.parse(row.billing_address) : null,
+      risk_signals: JSON.parse(row.risk_signals),
+      metadata: JSON.parse(row.metadata),
+    };
 
     // Check if token is already consumed
     if (token.status === 'consumed') {
@@ -146,12 +153,11 @@ export class PaymentIntentService {
    * Invalidate vault token by marking it as consumed
    */
   private static async invalidateVaultToken(vaultTokenId: string): Promise<void> {
-    await pool.query(
+    db.prepare(
       `UPDATE vault_tokens
        SET status = 'consumed'
-       WHERE id = $1`,
-      [vaultTokenId]
-    );
+       WHERE id = ?`
+    ).run(vaultTokenId);
   }
 
   /**
@@ -173,19 +179,18 @@ export class PaymentIntentService {
     const paymentIntentId = this.generatePaymentIntentId();
     const created = new Date().toISOString();
 
-    await pool.query(
+    db.prepare(
       `INSERT INTO payment_intents
        (id, vault_token_id, status, amount, currency, merchant_id, metadata, created)
-       VALUES ($1, $2, 'pending', $3, $4, $5, $6, $7)`,
-      [
-        paymentIntentId,
-        shared_payment_token,
-        amount,
-        currency,
-        merchant_id || vaultToken.allowance.merchant_id,
-        JSON.stringify(metadata || {}),
-        created,
-      ]
+       VALUES (?, ?, 'pending', ?, ?, ?, ?, ?)`
+    ).run(
+      paymentIntentId,
+      shared_payment_token,
+      amount,
+      currency,
+      merchant_id || vaultToken.allowance.merchant_id,
+      JSON.stringify(metadata || {}),
+      created,
     );
 
     // Step 4: Simulate payment processing
@@ -194,12 +199,11 @@ export class PaymentIntentService {
 
     // Step 5: Mark payment as completed
     const completedAt = new Date().toISOString();
-    await pool.query(
+    db.prepare(
       `UPDATE payment_intents
-       SET status = 'completed', completed_at = $1
-       WHERE id = $2`,
-      [completedAt, paymentIntentId]
-    );
+       SET status = 'completed', completed_at = ?
+       WHERE id = ?`
+    ).run(completedAt, paymentIntentId);
 
     // Step 6: Invalidate vault token
     await this.invalidateVaultToken(shared_payment_token);
@@ -223,28 +227,26 @@ export class PaymentIntentService {
    * Get payment intent details by ID
    */
   static async getPaymentIntent(paymentIntentId: string): Promise<PaymentIntentResponse | null> {
-    const result = await pool.query(
+    const row = db.prepare(
       `SELECT id, vault_token_id, status, amount, currency, merchant_id,
               metadata, created, completed_at
        FROM payment_intents
-       WHERE id = $1`,
-      [paymentIntentId]
-    );
+       WHERE id = ?`
+    ).get(paymentIntentId) as any;
 
-    if (result.rows.length === 0) {
+    if (!row) {
       return null;
     }
 
-    const intent = result.rows[0];
     return {
-      id: intent.id,
-      status: intent.status,
-      amount: intent.amount,
-      currency: intent.currency,
-      vault_token_id: intent.vault_token_id,
-      created: intent.created,
-      completed_at: intent.completed_at,
-      metadata: intent.metadata || {},
+      id: row.id,
+      status: row.status,
+      amount: row.amount,
+      currency: row.currency,
+      vault_token_id: row.vault_token_id,
+      created: row.created,
+      completed_at: row.completed_at,
+      metadata: row.metadata ? JSON.parse(row.metadata) : {},
     };
   }
 }

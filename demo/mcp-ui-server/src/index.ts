@@ -3,10 +3,11 @@ import cors from 'cors';
 import { config } from 'dotenv';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse.js';
-import { registerBrowseCatalogTool } from './tools/browse-catalog.js';
+// browse-catalog tool removed — was unused (commented out in getServer)
 import { registerCollectBuyerInfoTool } from './tools/collect-buyer-info.js';
 import { registerCollectPaymentDetailsTool } from './tools/collect-payment-details.js';
 import { registerLookupItemsTool } from './tools/lookup-items.js';
+import { registerNegotiationTools } from './tools/negotiate.js';
 import { setupCartRoutes } from './routes/cart.js';
 import { setupPaymentRoutes } from './routes/payment.js';
 import { MerchantSessionService } from './services/MerchantSessionService.js';
@@ -61,6 +62,7 @@ const getServer = () => {
   registerCollectBuyerInfoTool(server, merchantService, CART_SESSION_ID, port);
   registerCollectPaymentDetailsTool(server, merchantService, CART_SESSION_ID, port);
   registerLookupItemsTool(server, merchantService, productSearchService, CART_SESSION_ID, port);
+  registerNegotiationTools(server, merchantService, CART_SESSION_ID);
 
   return server;
 };

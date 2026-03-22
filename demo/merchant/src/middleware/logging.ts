@@ -14,8 +14,6 @@ export function logRequest(req: Request, res: Response, next: NextFunction): voi
     return;
   }
 
-  const requestId = req.headers['request-id'] as string || 'unknown';
-
   // Log incoming request - simplified
   console.log(`← ${req.method} ${req.path}`);
 

@@ -13,9 +13,6 @@ cleanup() {
     pkill -9 -f "vite-node" 2>/dev/null
     pkill -9 -f concurrently 2>/dev/null
 
-    # Stop docker containers
-    docker-compose down 2>/dev/null
-
     exit 0
 }
 
@@ -39,14 +36,12 @@ if [ ! -f demo/mcp-ui-server/.env ]; then
     cp demo/mcp-ui-server/.env.example demo/mcp-ui-server/.env
 fi
 
-# Clean up and start containers
-docker-compose down -v
-docker-compose up -d --wait
+# No Docker needed — SQLite databases are created automatically
 
 # Start all services
-concurrently -n MCP,MERCHANT,PSP -c cyan,green,yellow \
+npx concurrently -n MCP,MERCHANT,PSP -c cyan,green,yellow \
     "cd demo/mcp-ui-server && npm run dev" \
-    "cd demo/merchant && npm run seed && npm run dev" \
+    "cd demo/merchant && npm run dev" \
     "cd demo/psp && npm run dev" &
 
 # Wait for background process

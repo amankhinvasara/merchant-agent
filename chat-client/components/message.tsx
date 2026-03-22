@@ -2,8 +2,7 @@
 
 import type { Message as TMessage } from "ai";
 import type { UseChatHelpers } from "@ai-sdk/react";
-import { memo, useCallback, useEffect, useState } from "react";
-import equal from "fast-deep-equal";
+import { memo, useCallback, useEffect, useState, useRef } from "react";
 import { Markdown } from "./markdown";
 import { cn } from "@/lib/utils";
 import { ChevronDownIcon, ChevronUpIcon, LightbulbIcon } from "lucide-react";
@@ -133,6 +132,9 @@ const PurePreviewMessage = ({
   hiddenTools?: Set<string>;
   onToolInvoked?: (parentMessageId: string, parentToolIndex: number) => void;
 }) => {
+  // Track the previous parts count to avoid re-processing unchanged parts
+  const renderedPartsCount = useRef(0);
+
   const getMessageText = () => {
     if (!message.parts) return "";
     return message.parts
@@ -146,14 +148,13 @@ const PurePreviewMessage = ({
     (annotation: any) => annotation.type === 'tool-trigger'
   );
 
-  // Don't render tool-trigger messages
   if (isToolTriggerMessage) {
     return null;
   }
 
   const shouldShowCopyButton = message.role === "assistant" && (!isLatestMessage || status !== "streaming");
 
-  // Separate parts into UI resources (to render at end) and everything else
+  // Separate parts into UI resources and regular
   const regularParts: JSX.Element[] = [];
   const uiResourceParts: JSX.Element[] = [];
 
@@ -163,9 +164,11 @@ const PurePreviewMessage = ({
 
     switch (part.type) {
       case "text":
+        // Skip empty text parts
+        if (!part.text?.trim()) break;
         element = (
           <div
-            key={`message-part-${i}`}
+            key={`${message.id}-text-${i}`}
             className="flex flex-row gap-2 items-start w-full"
           >
             <div
@@ -183,11 +186,9 @@ const PurePreviewMessage = ({
         const { toolName, state, args } = part.toolInvocation;
         const result = 'result' in part.toolInvocation ? part.toolInvocation.result : null;
 
-        // Create unique key for this tool invocation
         const toolKey = `${message.id}-${i}`;
         const isToolHidden = hiddenTools?.has(toolKey) || false;
 
-        // Check if this tool invocation has UI resources
         let hasUiResources = false;
         if (result && typeof result === 'object') {
           const content = result.content || (typeof result === 'string' ? JSON.parse(result).content : null);
@@ -207,7 +208,7 @@ const PurePreviewMessage = ({
 
         element = (
           <ToolInvocation
-            key={`message-part-${i}`}
+            key={`${message.id}-tool-${i}`}
             toolName={toolName}
             state={state}
             args={args}
@@ -225,7 +226,7 @@ const PurePreviewMessage = ({
       case "reasoning":
         element = (
           <ReasoningMessagePart
-            key={`message-${i}`}
+            key={`${message.id}-reasoning-${i}`}
             // @ts-expect-error part
             part={part}
             isReasoning={
@@ -250,6 +251,9 @@ const PurePreviewMessage = ({
     }
   });
 
+  // Update rendered count
+  renderedPartsCount.current = message.parts?.length || 0;
+
   return (
     <div
       className={cn(
@@ -265,10 +269,7 @@ const PurePreviewMessage = ({
         )}
       >
         <div className="flex flex-col w-full space-y-3">
-          {/* Render regular parts first */}
           {regularParts}
-
-          {/* Then render UI resource parts at the end */}
           {uiResourceParts}
 
           {shouldShowCopyButton && (
@@ -283,14 +284,35 @@ const PurePreviewMessage = ({
 };
 
 export const Message = memo(PurePreviewMessage, (prevProps, nextProps) => {
+  // Different message entirely — must re-render
+  if (prevProps.message.id !== nextProps.message.id) return false;
+
+  // Non-latest messages only re-render if hiddenTools changes for their tools
+  if (!nextProps.isLatestMessage && !prevProps.isLatestMessage) {
+    // Check if any of this message's tool keys changed visibility
+    if (prevProps.hiddenTools !== nextProps.hiddenTools && nextProps.message.parts) {
+      for (let i = 0; i < nextProps.message.parts.length; i++) {
+        const part = nextProps.message.parts[i];
+        if (part.type === 'tool-invocation') {
+          const key = `${nextProps.message.id}-${i}`;
+          const wasBefore = prevProps.hiddenTools?.has(key) || false;
+          const isNow = nextProps.hiddenTools?.has(key) || false;
+          if (wasBefore !== isNow) return false; // visibility changed, re-render
+        }
+      }
+    }
+    // Parts didn't change for a non-latest message — skip re-render
+    if (prevProps.message.parts === nextProps.message.parts) return true;
+    // Parts count changed (shouldn't happen for non-latest, but safety check)
+    if (prevProps.message.parts?.length !== nextProps.message.parts?.length) return false;
+    return true;
+  }
+
+  // Latest message — re-render when streaming state or parts change
   if (prevProps.status !== nextProps.status) return false;
-  if (prevProps.isLoading !== nextProps.isLoading) return false;
   if (prevProps.isLatestMessage !== nextProps.isLatestMessage) return false;
-  if (prevProps.append !== nextProps.append) return false;
-  if (prevProps.message.annotations !== nextProps.message.annotations) return false;
-  if (prevProps.hiddenTools !== nextProps.hiddenTools) return false;
-  if (prevProps.onToolInvoked !== nextProps.onToolInvoked) return false;
-  // if (prevProps.message.id !== nextProps.message.id) return false;
-  if (!equal(prevProps.message.parts, nextProps.message.parts)) return false;
+  if (prevProps.message.parts !== nextProps.message.parts) return false;
+  if (prevProps.message.parts?.length !== nextProps.message.parts?.length) return false;
+
   return true;
 });
