@@ -1,20 +1,182 @@
+# Agentic Commerce Negotiation Protocol
 
-# Agentic Commerce Protocol (ACP) Demo Implementation
-<p align="center">
-  <a href="https://paywithlocus.com">
-    <img src="docs/locus-logo.png" alt="Locus Logo" width="120"/>
-  </a><br/>
-  <em>Built with ❤️ by <a href="https://paywithlocus.com">Locus</a> (YC F25)</em>
-</p>
+An extension to the [Agentic Commerce Protocol (ACP)](https://github.com/agentic-commerce-protocol/agentic-commerce-protocol) that adds **agent-to-agent negotiation** as a first-class primitive. A buyer LLM agent and a sell-side LLM agent negotiate price and terms over a structured, bounded protocol — then hand off to standard ACP checkout.
 
+Built on top of [Locus's ACP demo implementation](https://github.com/locus-technologies/agentic-commerce-protocol-demo), which provides the checkout, payment, and product feed layers.
 
+---
 
-On [September 29th](https://openai.com/index/buy-it-in-chatgpt/), OpenAI released the Agentic Commerce Protocol (ACP), which will be foundational for how agents transact with the outside world.  
+## Why Negotiation?
 
-ACP is already in use by Stripe, Shopify, and OpenAI. As an open-source standard, it isn’t limited to ChatGPT — it’s designed to let any LLM client transact with any vendor. This creates a *huge* opportunity for devs to start building on top of it today.  
+ACP defines how agents browse, cart, and pay. But commerce isn't just "add to cart" — for many categories (electronics, B2B, services, bulk orders), price is a conversation. Today that conversation requires a human. This project makes it possible for agents to negotiate autonomously on both sides:
 
-To accelerate experimentation, we built the **first working mock implementation**: a sandbox that demonstrates the ACP flow end-to-end with a Client, Merchant, and Payment Service Provider (PSP).
+- **Buyer agent** uses MCP tools to discover negotiable products, open sessions, make offers, and walk away if the price doesn't work.
+- **Sell-side agent** (LLM-powered, per-merchant) protects margins, offers creative alternatives, and closes deals — all within configurable guardrails.
 
+---
+
+## Protocol Design
+
+### Capability Declaration
+
+A merchant advertises negotiation support alongside its other ACP capabilities:
+
+```json
+{
+  "capabilities": {
+    "negotiation": {
+      "version": "2026-03-21",
+      "config": {
+        "max_rounds": 5,
+        "negotiable_fields": ["price", "quantity", "shipping"],
+        "round_timeout_seconds": 60,
+        "allow_counteroffers": true
+      }
+    }
+  }
+}
+```
+
+`max_rounds` is the protocol-level bound. The sell-side agent may accept, reject, or counter at any round. The buyer knows upfront how many rounds it has.
+
+### Session Lifecycle
+
+```
+POST /negotiations                    → Create session (buyer opens with initial offer)
+POST /negotiations/:id/messages       → Send a message (buyer speaks, seller auto-responds)
+GET  /negotiations/:id                → Get current session state
+POST /negotiations/:id/accept         → Accept current terms
+POST /negotiations/:id/reject         → Walk away
+```
+
+**States:** `open` → `in_progress` → `accepted` | `rejected` | `expired`
+
+A round expires if no response arrives within `round_timeout_seconds`. The session expires if any single round times out — simple, stateless enforcement.
+
+### Message Schema
+
+Each round is a typed message. The protocol provides a structured envelope; it doesn't prescribe what the agents say.
+
+```json
+{
+  "negotiation_id": "neg_abc123",
+  "round": 2,
+  "sender": "seller",
+  "type": "counteroffer",
+  "content": {
+    "message": "I can do $85 if you buy 2 or more units.",
+    "proposed_terms": {
+      "unit_price": 8500,
+      "currency": "USD",
+      "min_quantity": 2,
+      "conditions": ["Bundle discount applied"]
+    }
+  },
+  "metadata": {
+    "timestamp": "2026-03-21T10:30:00Z",
+    "round_of": 5,
+    "round_expires_at": "2026-03-21T10:31:00Z"
+  }
+}
+```
+
+**Message types:** `offer`, `counteroffer`, `question`, `info`, `final_offer`
+
+The `proposed_terms` object is intentionally flexible — a key-value bag both agents can extend. Only `unit_price` (integer, cents) is required. Everything else is optional and free-form.
+
+### Session Object
+
+```json
+{
+  "id": "neg_abc123",
+  "status": "in_progress",
+  "product_id": "prod_laptop_pro",
+  "buyer_id": "agent_buyer_001",
+  "config": { "max_rounds": 5, "round_timeout_seconds": 60 },
+  "current_round": 2,
+  "messages": [ "..." ],
+  "initial_listing_price": 129900,
+  "current_proposed_terms": {
+    "unit_price": 109900,
+    "currency": "USD",
+    "proposed_by": "seller"
+  },
+  "agreed_terms": null,
+  "created_at": "2026-03-21T10:28:00Z"
+}
+```
+
+### Negotiation → Checkout Handoff
+
+When either party accepts:
+
+1. Session status becomes `accepted`
+2. Response includes `agreed_terms` and a `checkout_hint`:
+
+```json
+{
+  "status": "accepted",
+  "agreed_terms": {
+    "unit_price": 109900,
+    "currency": "USD",
+    "quantity": 1
+  },
+  "checkout_hint": {
+    "negotiation_id": "neg_abc123",
+    "apply_to_checkout": true,
+    "override_line_item_price": 109900
+  }
+}
+```
+
+The buyer agent creates a standard ACP checkout session, passing `checkout_hint.negotiation_id` as metadata. The merchant validates the negotiation is `accepted` and applies the agreed price. From here, normal ACP checkout and payment flows take over.
+
+---
+
+## Architecture
+
+```
+chat-client/              Next.js chat UI with negotiation display
+demo/
+├── mcp-ui-server/        MCP server — buyer-side negotiation + commerce tools
+├── merchant/             Merchant API — negotiation endpoints + sell-side LLM agent
+│   (runs 3 instances: TechMart :4001, ElectroHub :4002, ValueStore :4003)
+└── psp/                  Payment Service Provider (unchanged from upstream)
+```
+
+### Sell-Side Agent
+
+Each merchant instance runs an LLM-powered sell-side agent with:
+
+- **Merchant personality** — three archetypes with distinct negotiation styles:
+  - **TechMart** (`aggressive_discounter`): eager to close, matches competitor prices, uses urgency
+  - **ElectroHub** (`premium_bundler`): resists discounts, offers value-adds (warranty, shipping, bundles)
+  - **ValueStore** (`firm_value`): already-low prices, thin margins, small discounts only
+- **Hard floor price enforcement** — post-generation validation ensures the LLM never goes below the merchant's minimum, regardless of what it generates
+- **Structured JSON output** — LLM returns `{ message, proposed_terms, type, should_accept }`, parsed and validated before sending
+- **Rule-based fallback** — if the LLM is unavailable (rate limits, outages), a deterministic negotiation engine takes over seamlessly
+- **Round-aware context** — the agent knows which round it's on and adjusts strategy (more concessions later, final offers on the last round)
+
+### Buyer-Side MCP Tools
+
+The buyer agent (the user's LLM) gets these tools via MCP:
+
+| Tool | Purpose |
+|------|---------|
+| `discover_negotiable_products` | Browse all merchants' negotiable products at once |
+| `start_negotiation` | Open a session with an initial offer |
+| `send_negotiation_message` | Send a counter-offer, question, or message |
+| `get_negotiation_status` | Check current session state |
+| `accept_deal` / `reject_deal` | Terminal actions |
+| `proceed_to_checkout` | Transition agreed terms into standard ACP checkout |
+
+The buyer agent can negotiate with multiple merchants in parallel, compare offers, and use competitive pressure — just like a human shopper would.
+
+### Multi-Merchant Competition
+
+The demo runs three merchant instances from the same codebase, differentiated by environment variables (`MERCHANT_ID`, `MERCHANT_NAME`, `MERCHANT_STYLE`). Each has its own product catalog, pricing, and personality. The buyer agent can discover products across all three and play them against each other.
+
+---
 
 ## Quick Start
 
@@ -22,158 +184,71 @@ To accelerate experimentation, we built the **first working mock implementation*
 
 - Node.js 20+
 - Docker & Docker Compose
-- OpenAI and/or Anthropic API keys
+- An LLM API key (Anthropic or OpenRouter) for the sell-side agents
+- An OpenAI and/or Anthropic API key for the chat client (buyer-side LLM)
 
 ### Setup
 
-1. **Clone the repository**
+1. **Clone and install**
    ```bash
-   git clone https://github.com/locus-technologies/agentic-commerce-protocol-demo
-   cd agentic-commerce-protocol-demo
-   ```
-
-2. **Install dependencies**
-   ```bash
+   git clone <this-repo>
+   cd merchant-agent
    npm install
    ```
-   This installs all dependencies across all workspaces (demo services + chat client).
 
-3. **Configure API keys for the chat client**
+2. **Configure API keys**
    ```bash
+   # Sell-side agent (merchant LLM)
+   cp demo/merchant/.env.example demo/merchant/.env
+   # Edit demo/merchant/.env — set ANTHROPIC_API_KEY or OPENROUTER_API_KEY
+
+   # Chat client (buyer LLM)
    cd chat-client
    cp .env.example .env
-   # Edit .env and add your OPENAI_API_KEY and/or ANTHROPIC_API_KEY
+   # Edit .env — set OPENAI_API_KEY and/or ANTHROPIC_API_KEY
    cd ..
    ```
 
-4. **Start all services**
+3. **Start all services**
    ```bash
-   npm run dev
+   ./start-dev.sh
    ```
-   This will:
-   - Start PostgreSQL databases (via Docker)
-   - Start the Merchant API (port 4001)
-   - Start the PSP API (port 4000)
-   - Start the MCP server (port 3112)
+   This starts: MCP server (port 3112), three merchant instances (ports 4001-4003), and the PSP (port 4000).
 
-5. **Start the chat client** (in a new terminal)
+4. **Start the chat client** (in a new terminal)
    ```bash
    cd chat-client
    npm run dev
    ```
-   Open http://localhost:3000 in your browser.
+   Open http://localhost:3000.
 
-6. **Try it out!**
-   - Ask the agent: "Show me some shirts"
-   - Add items to cart
-   - Complete checkout with test payment info
-   - Examine how the Client, Merchant, and PSP interact via terminal
-
-## Repository Structure
-
-```
-├── demo/              # Reference implementation of ACP
-│   ├── mcp-ui-server/ # MCP server with commerce tools
-│   ├── merchant/      # Merchant API (checkout sessions)
-│   └── psp/           # Payment Service Provider
-└── chat-client/       # MCP-UI compatible chat interface
-                       # (adapted from scira-mcp-ui-chat)
-```
-
-
-# Core Concepts & Definitions
-
-ACP coordinates three modular systems:
-
-- **Client**: The environment where users interact with an LLM (e.g., ChatGPT, Claude.ai, Ollama).
-- **Merchant**: A vendor (e.g., Etsy, eBay, Amazon) selling goods or services through the client.  
-- **Payment Service Provider (PSP)**: Processes payments on behalf of the merchant (e.g., Stripe, Square). *Most merchants outsource this role to avoid PCI compliance scope.*
-    
-
-<br/>
-<p align="center">
-<img src="docs/flow.png" alt="ACP Flow Diagram" width="400"/>
-</p>
-
-## Implementation Details
-
-### Client
-
--   For ease of development, server logic is offshored onto an MCP server compatible with [MCP-UI](https://github.com/idosal/mcp-ui): an open-source extension of MCP that introduces UI components as tool return types.
-- For our chat client, we adapted [Ido Saloman's MCP-UI-compatible fork of Scira Chat](https://github.com/idosal/scira-mcp-ui-chat) (see `chat-client/` directory)
--   In our implementation, the chat client + MCP together constitute the Client entity in the ACP protocol.
-
-### Merchant + PSP
--   Each service implements the endpoints required by the ACP spec.
-    -   **Merchant**: checkout session management.
-    -   **PSP**: delegated payment endpoint for minting tokens.
-
-## Shopping Workflow
-
-*See [OpenAI's docs](https://developers.openai.com/commerce/specs/checkout)*
-
-##### Open a checkout session
-
-When the user first adds an item to the cart, the Client calls:
-```http
-POST /checkout_sessions
-```
--   The request body includes the line items being added.
--   A checkout session state tracks line items, user contact info, and fulfillment address.
-    
-
-##### Update session state
-
-As the user shops, the Client updates the Merchant each time the cart, contact info, or fulfillment address changes:
-```http
-POST /checkout_sessions/{checkout_session_id}
-```
--   Per ACP spec, the Merchant returns its copy of the updated checkout state.
--   The Client treats this as the source of truth and updates the in-chat UI accordingly.
-
-##### Cancel session (optional)
-Removing all items from the cart cancels the session. Alternatively, the Client can explicitly cancel by calling:
-```http
-POST /checkout_sessions/{checkout_session_id}/cancel
-```
-
-##### Retrieve session details (optional)
-For implementations that need it, the Client can fetch details for a session:
-```http
-GET /checkout_sessions/{checkout_session_id}
-```
-
-
-## Payment / Checkout Workflow
-*See [OpenAI's docs](https://developers.openai.com/commerce/specs/payment)*
-
-For transactions, we implemented the Delegated Checkout flow:
-1.  When the user submits payment credentials, the Client passes them to the Merchant’s PSP.
-2.  The PSP stores the credentials and mints a Shared Payment Token (a reference to the vaulted credentials).
-3.  The PSP returns the token to the Client.
-4.  The Client POSTs `/checkout_sessions/:checkout_session_id/complete` to the Merchant, including the token.
-5.  The Merchant redeems the token with the PSP, which invalidates it and executes the transaction.
-    
-
-##### Why delegated payments?
--   Merchants don’t want to handle raw card data (which would put them in PCI compliance scope).
--   Delegating to a PSP is industry-standard — ACP formalizes this so that agents can pay programmatically instead of relying on web redirects or brittle RPA flows.
-    
-
-## Product Feed
-*See [OpenAI's docs](https://developers.openai.com/commerce/specs/feed)*
--   ACP also defines a spec: merchants must regularly provide product data (TSV, CSV, XML, JSON) to a secure endpoint.
--   For demo purposes, our Client simply calls the Merchant’s `GET /products` once on startup and ingests results into a lightweight vector store for lookup.
-    
-## The Future
-All endpoints defined by the ACP spec adhere to the standard, including required headers, response formats, and idempotency handling. 
-
-That said, [ACP repo](https://github.com/agentic-commerce-protocol/agentic-commerce-protocol) is still in `draft`, so details may change. We’ll track updates closely and welcome contributions from the community to keep this implementation in sync!
-
-## About us
-With talent from Scale AI and Coinbase, Locus (YC F25) is building agentic payment infrastructure for the machine economy. We're launching soon. Learn more about us and join our waitlist at [paywithlocus.com](https://paywithlocus.com).
-
-</br>
+5. **Try it out**
+   - "Show me negotiable products"
+   - "I want that laptop but $1299 is too much. Can you negotiate?"
+   - Watch the buyer agent open a session, make offers, and counter
+   - Compare deals across TechMart, ElectroHub, and ValueStore
+   - Accept a deal and proceed to checkout
 
 ---
-*Note: This repo is a demo sandbox. All transactions are mocked — no real payments occur.*
+
+## Key Design Decisions
+
+| Decision | Choice | Why |
+|----------|--------|-----|
+| Session storage | In-memory `Map` | MVP — no persistence needed, sessions are short-lived |
+| Floor price enforcement | Post-generation validation | LLM output is untrusted; hard clamp ensures margin safety |
+| Round timeout | 60s per round, session expires on any timeout | Stateless enforcement, no background timers needed |
+| Terms schema | Flexible key-value bag | Merchants can extend with custom fields without protocol changes |
+| Multi-merchant | Same codebase, env var differentiation | Demonstrates competition without code duplication |
+| LLM fallback | Rule-based deterministic engine | Graceful degradation on rate limits or outages |
+| Transport | REST (JSON/HTTP) | ACP-compatible, simplest option |
+
+---
+
+## Credits
+
+This project extends the [Agentic Commerce Protocol demo by Locus](https://github.com/locus-technologies/agentic-commerce-protocol-demo) (YC F25). The upstream repo provides the ACP checkout, payment (delegated flow with shared payment tokens), and product feed implementations. The chat client is adapted from [scira-mcp-ui-chat](https://github.com/idosal/scira-mcp-ui-chat) via [Ido Saloman's MCP-UI fork](https://github.com/idosal/mcp-ui).
+
+---
+
+*Note: This is a demo sandbox. All transactions are mocked — no real payments occur.*
